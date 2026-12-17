@@ -1,15 +1,20 @@
 .alerts-page {
+  min-height: 100vh;
   padding: 28px;
-  color: #fff;
+  background: #f8fafc;
+  color: #17212f;
 }
 
 .alerts-page h1 {
-  font-size: 28px;
+  font-size: 30px;
+  font-weight: 700;
+  color: #17212f;
   margin-bottom: 8px;
 }
 
 .alerts-page > p {
-  color: #94a3b8;
+  color: #64748b;
+  font-size: 17px;
   margin-bottom: 28px;
 }
 
@@ -34,9 +39,9 @@
 
 .no-alerts {
   padding: 35px;
-  background: #17212f;
-  border: 1px solid #263548;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
   border-radius: 12px;
-  color: #94a3b8;
+  color: #64748b;
   text-align: center;
 }

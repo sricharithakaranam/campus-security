@@ -7,7 +7,6 @@ import {
   FileText,
   Bell,
   BarChart3,
-  
   ChevronRight,
   ShieldCheck,
   MapPin,
@@ -35,33 +34,26 @@ const groups = [
   },
   {
     title: "SYSTEM",
-
-    items: [["reports", "Reports", BarChart3]],
-
     items: [
       ["cameras", "Cameras", Video, "/cameras"],
       ["reports", "Reports", BarChart3, "/reports"],
-     
     ],
   },
 ];
 
 export default function Sidebar() {
-  const [alerts, setAlerts] = useState(0); // to preview the badge, use useState(3)
+  const [alerts, setAlerts] = useState(0);
 
   useEffect(() => {
     const load = () => {
       get("/stats")
         .then((s) => setAlerts(s.unknown || 0))
-        .catch(() => {
-          setAlerts(0);
-        });
+        .catch(() => setAlerts(0));
     };
 
     load();
 
     const timer = setInterval(load, 5000);
-
     return () => clearInterval(timer);
   }, []);
 
@@ -77,7 +69,6 @@ export default function Sidebar() {
           <b>
             CAMPUS <em>GUARD</em>
           </b>
-
           <small>GIST Nellore</small>
         </div>
       </div>
@@ -97,7 +88,6 @@ export default function Sidebar() {
                 }
               >
                 <Icon size={19} />
-
                 <span>{label}</span>
 
                 {id === "alerts" && alerts > 0 && (

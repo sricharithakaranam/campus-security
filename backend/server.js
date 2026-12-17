@@ -205,41 +205,33 @@ app.post("/entry-events", async (req, res) => {
   }
 });
 
-
 app.get("/stats", async (req, res) => {
   try {
-    const studentsResult = await db.query(
-      "SELECT COUNT(*) FROM students"
-    );
+    const studentsResult = await db.query("SELECT COUNT(*) FROM students");
 
-    const entriesResult = await db.query(
-      "SELECT COUNT(*) FROM entry_events"
-    );
+    const entriesResult = await db.query("SELECT COUNT(*) FROM entry_events");
 
     const unknownResult = await db.query(
-      "SELECT COUNT(*) FROM entry_events WHERE LOWER(event_type) = 'unknown'"
+      "SELECT COUNT(*) FROM entry_events WHERE LOWER(event_type) = 'unknown'",
     );
 
-    const camerasResult = await db.query(
-      "SELECT COUNT(*) FROM cameras"
-    );
+    const camerasResult = await db.query("SELECT COUNT(*) FROM cameras");
 
     res.json({
       totalStudents: Number(studentsResult.rows[0].count),
       totalEntries: Number(entriesResult.rows[0].count),
       unknownPersons: Number(unknownResult.rows[0].count),
-      activeCameras: Number(camerasResult.rows[0].count)
+      activeCameras: Number(camerasResult.rows[0].count),
     });
   } catch (error) {
     console.error("Stats error:", error.message);
     res.status(500).json({
-      error: "Failed to fetch dashboard statistics"
+      error: "Failed to fetch dashboard statistics",
     });
   }
 });
 
-
 // Start server
 app.listen(5000, () => {
-  console.log("Backend running on http://localhost:5173");
+  console.log("Backend running on http://localhost:5000");
 });

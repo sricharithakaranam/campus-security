@@ -9,12 +9,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: linear-gradient(
-    180deg,
-    #0a1030 0%,
-    #0d1745 60%,
-    #0a1030 100%
-  );
+  background: linear-gradient(180deg, #0a1030 0%, #0d1745 60%, #0a1030 100%);
   color: #cfd8f3;
 }
 
@@ -107,11 +102,7 @@
   color: #fff;
   font-weight: 600;
 
-  background: linear-gradient(
-    90deg,
-    #1e90ff,
-    #4f5bff
-  );
+  background: linear-gradient(90deg, #1e90ff, #4f5bff);
 
   box-shadow: 0 8px 22px rgba(48, 110, 255, 0.45);
 }
@@ -183,11 +174,7 @@
 
   flex-shrink: 0;
 
-  background: linear-gradient(
-    135deg,
-    #1e90ff,
-    #4a3cff
-  );
+  background: linear-gradient(135deg, #1e90ff, #4a3cff);
 }
 
 .sb-campus-info b {
