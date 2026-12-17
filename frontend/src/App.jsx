@@ -71,6 +71,7 @@ function App() {
       <Alerts />
     </DashboardLayout>
   }
+  
 />
 
         {/* LIVE MONITORING */}
