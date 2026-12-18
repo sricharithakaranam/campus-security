@@ -135,12 +135,11 @@
 
   color: #ffffff;
   text-align: center;
-  background:
-    radial-gradient(
-      circle at center,
-      rgba(51, 65, 85, 0.7),
-      rgba(15, 23, 42, 0.98)
-    );
+  background: radial-gradient(
+    circle at center,
+    rgba(51, 65, 85, 0.7),
+    rgba(15, 23, 42, 0.98)
+  );
 }
 
 .camera-icon {
@@ -193,9 +192,15 @@
 ================================ */
 
 .camera-actions {
-  padding: 16px 20px;
-  border-top: 1px solid #edf0f5;
-  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 15px;
+}
+
+.camera-actions button {
+  width: 100%;
+  margin: 0;
 }
 
 .start-camera-btn,
@@ -211,7 +216,9 @@
   font-weight: 700;
 
   cursor: pointer;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .start-camera-btn {

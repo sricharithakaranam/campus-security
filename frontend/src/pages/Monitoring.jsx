@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "../styles/Monitoring.css";
 
 // Service URLs
@@ -7,11 +7,11 @@ const API_URL = "http://localhost:5000";
 
 const CAMERA_ID = 1;
 const COOLDOWN_MS = 30000;
+const SCAN_INTERVAL = 3000;
 
 // Safely read JSON responses
 async function readResponse(response) {
   const text = await response.text();
-
   let data = {};
 
   if (text) {
@@ -42,14 +42,20 @@ function Monitoring() {
   const canvasRef = useRef(null);
   const lastLoggedRef = useRef(new Map());
   const busyRef = useRef(false);
+  const monitoringRef = useRef(false);
 
   const [cameraStarted, setCameraStarted] = useState(false);
+  const [continuousMonitoring, setContinuousMonitoring] = useState(false);
+
   const [results, setResults] = useState([]);
+  const [knownCount, setKnownCount] = useState(0);
+  const [unknownCount, setUnknownCount] = useState(0);
+
   const [recognizing, setRecognizing] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  // Start the camera
+  // Start camera
   const startCamera = async () => {
     try {
       setError("");
@@ -57,8 +63,12 @@ function Monitoring() {
 
       if (!navigator.mediaDevices?.getUserMedia) {
         throw new Error(
-          "Camera access is unavailable. Open the app on localhost or HTTPS.",
+          "Camera access is unavailable. Use localhost or HTTPS.",
         );
+      }
+
+      if (streamRef.current) {
+        return;
       }
 
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -84,15 +94,25 @@ function Monitoring() {
       await video.play();
 
       setCameraStarted(true);
-      setMessage("Camera started. You can now scan faces.");
+      setMessage("Camera started successfully.");
     } catch (err) {
       console.error("Camera error:", err);
       setError(err.message || "Unable to access camera.");
     }
   };
 
-  // Stop the camera
+  // Stop continuous monitoring
+  const stopContinuousMonitoring = () => {
+    monitoringRef.current = false;
+    setContinuousMonitoring(false);
+    setMessage("Continuous monitoring stopped.");
+  };
+
+  // Stop camera
   const stopCamera = () => {
+    monitoringRef.current = false;
+    setContinuousMonitoring(false);
+
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -106,8 +126,21 @@ function Monitoring() {
     setMessage("Camera stopped.");
   };
 
-  // Send a recognized face event to Express
-  const saveEntryEvent = async (face, index) => {
+  // Start continuous monitoring
+  const startContinuousMonitoring = () => {
+    if (!cameraStarted || !streamRef.current) {
+      setError("Please start the camera first.");
+      return;
+    }
+
+    setError("");
+    monitoringRef.current = true;
+    setContinuousMonitoring(true);
+    setMessage("Continuous monitoring started.");
+  };
+
+  // Save entry event in PostgreSQL through Express
+  const saveEntryEvent = useCallback(async (face, index) => {
     const isKnown =
       Boolean(face.recognized) && face.student?.database_id != null;
 
@@ -118,7 +151,7 @@ function Monitoring() {
     const now = Date.now();
     const lastLogged = lastLoggedRef.current.get(logKey) || 0;
 
-    // Avoid repeatedly logging the same result
+    // Prevent duplicate events during cooldown
     if (now - lastLogged < COOLDOWN_MS) {
       return;
     }
@@ -140,7 +173,6 @@ function Monitoring() {
 
       await readResponse(response);
 
-      // Start cooldown only after a successful save
       lastLoggedRef.current.set(logKey, Date.now());
 
       console.log(
@@ -149,29 +181,25 @@ function Monitoring() {
       );
     } catch (err) {
       console.error("Entry event save failed:", err);
-
-      setError(
-        `Recognition completed, but saving the entry failed: ${err.message}`,
-      );
+      setError(`Entry saving failed: ${err.message}`);
     }
-  };
+  }, []);
 
-  // Scan all faces in the current camera frame
-  const recognizeFaces = async () => {
+  // Recognize faces from the current camera frame
+  const recognizeFaces = useCallback(async () => {
     if (busyRef.current) return;
 
     const video = videoRef.current;
     const canvas = canvasRef.current;
 
     if (!video || !canvas || !video.videoWidth || !video.videoHeight) {
-      setError("Camera is not ready. Please wait and try again.");
+      setError("Camera is not ready. Please wait.");
       return;
     }
 
     busyRef.current = true;
     setRecognizing(true);
     setError("");
-    setMessage("");
 
     try {
       canvas.width = video.videoWidth;
@@ -180,7 +208,7 @@ function Monitoring() {
       const context = canvas.getContext("2d");
 
       if (!context) {
-        throw new Error("Unable to capture the camera frame.");
+        throw new Error("Unable to capture camera frame.");
       }
 
       context.drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -201,27 +229,33 @@ function Monitoring() {
         aiResponse = await readResponse(response);
       } catch (err) {
         throw new Error(
-          `AI service connection failed. Check that Uvicorn is running on port 8000. ${err.message}`,
+          `AI service connection failed. Check Uvicorn on port 8000. ${err.message}`,
         );
       }
 
       if (!Array.isArray(aiResponse.results)) {
-        throw new Error(
-          "Unexpected AI response. Expected an object containing a results array.",
-        );
+        throw new Error("Unexpected AI response. Expected a results array.");
       }
 
       setResults(aiResponse.results);
 
-      const count = aiResponse.results.length;
+      // Calculate live recognition counts
+      const known = aiResponse.results.filter(
+        (face) => face.recognized && face.student,
+      ).length;
+
+      const unknown = aiResponse.results.length - known;
+
+      setKnownCount(known);
+      setUnknownCount(unknown);
 
       setMessage(
-        count === 0
-          ? "No faces detected. Try better lighting or move closer."
-          : `Detected ${count} face(s).`,
+        aiResponse.results.length === 0
+          ? "No faces detected."
+          : `Detected ${aiResponse.results.length} face(s).`,
       );
 
-      // Save each detected face independently
+      // Save detected events
       for (const [index, face] of aiResponse.results.entries()) {
         await saveEntryEvent(face, index);
       }
@@ -232,11 +266,26 @@ function Monitoring() {
       busyRef.current = false;
       setRecognizing(false);
     }
-  };
+  }, [saveEntryEvent]);
 
-  // Clean up the camera when leaving the page
+  // Automatically scan every 3 seconds
+  useEffect(() => {
+    if (!continuousMonitoring) return;
+
+    const interval = setInterval(() => {
+      if (monitoringRef.current && !busyRef.current) {
+        recognizeFaces();
+      }
+    }, SCAN_INTERVAL);
+
+    return () => clearInterval(interval);
+  }, [continuousMonitoring, recognizeFaces]);
+
+  // Clean up camera when leaving the page
   useEffect(() => {
     return () => {
+      monitoringRef.current = false;
+
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
@@ -246,32 +295,64 @@ function Monitoring() {
 
   return (
     <div className="monitoring-page">
+      {/* Page Header */}
       <div className="page-header">
         <div>
           <h2>Live Monitoring</h2>
-          <p>Multi-face recognition and campus entry monitoring.</p>
+          <p>Continuous AI face recognition and campus entry monitoring.</p>
         </div>
 
         <div className="monitor-status">
           <span className="status-dot" />
-          System Online
+          {continuousMonitoring
+            ? "Continuous Monitoring"
+            : cameraStarted
+              ? "Camera Ready"
+              : "System Online"}
         </div>
       </div>
 
+      {/* Error */}
       {error && (
         <div className="monitor-error" role="alert">
           {error}
         </div>
       )}
 
+      {/* Message */}
       {message && (
         <p className="monitor-message" role="status">
           {message}
         </p>
       )}
 
+      {/* Live Statistics */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+          gap: "15px",
+          marginBottom: "20px",
+        }}
+      >
+        <div className="camera-panel">
+          <h3>{knownCount}</h3>
+          <p>Recognized Faces</p>
+        </div>
+
+        <div className="camera-panel">
+          <h3>{unknownCount}</h3>
+          <p>Unknown Faces - Review</p>
+        </div>
+
+        <div className="camera-panel">
+          <h3>{continuousMonitoring ? "ACTIVE" : "STOPPED"}</h3>
+          <p>Monitoring Status</p>
+        </div>
+      </div>
+
       <div className="monitor-grid">
-        {/* Camera panel */}
+        {/* Camera Panel */}
         <div className="camera-panel">
           <div className="panel-header">
             <div>
@@ -287,7 +368,7 @@ function Monitoring() {
               <div className="camera-placeholder">
                 <div className="camera-icon">📷</div>
                 <strong>Camera not started</strong>
-                <span>Start the camera to scan multiple faces.</span>
+                <span>Start camera to begin monitoring.</span>
               </div>
             )}
 
@@ -302,6 +383,7 @@ function Monitoring() {
             <canvas ref={canvasRef} style={{ display: "none" }} />
           </div>
 
+          {/* Camera Controls */}
           <div className="camera-actions">
             {!cameraStarted ? (
               <button
@@ -319,14 +401,31 @@ function Monitoring() {
                   onClick={recognizeFaces}
                   disabled={recognizing}
                 >
-                  {recognizing ? "Scanning faces..." : "Scan All Faces"}
+                  {recognizing ? "Scanning..." : "Scan All Faces"}
                 </button>
+
+                {!continuousMonitoring ? (
+                  <button
+                    type="button"
+                    className="start-camera-btn"
+                    onClick={startContinuousMonitoring}
+                  >
+                    Start Monitoring
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="start-camera-btn"
+                    onClick={stopContinuousMonitoring}
+                  >
+                    Stop Monitoring
+                  </button>
+                )}
 
                 <button
                   type="button"
                   className="start-camera-btn"
                   onClick={stopCamera}
-                  disabled={recognizing}
                 >
                   Stop Camera
                 </button>
@@ -335,7 +434,7 @@ function Monitoring() {
           </div>
         </div>
 
-        {/* Recognition results */}
+        {/* Recognition Results */}
         <div className="recognition-panel">
           <div className="panel-header">
             <div>
@@ -348,7 +447,7 @@ function Monitoring() {
             <div className="no-result">
               <div>🔍</div>
               <strong>No scan results yet</strong>
-              <span>Start the camera and select Scan All Faces.</span>
+              <span>Start monitoring to detect faces automatically.</span>
             </div>
           ) : (
             <div className="multi-face-results">
@@ -394,7 +493,7 @@ function Monitoring() {
                         </div>
 
                         <div>
-                          <span>Similarity score</span>
+                          <span>Similarity Score</span>
                           <strong>
                             {face.confidence != null
                               ? `${(face.confidence * 100).toFixed(1)}%`
@@ -414,7 +513,7 @@ function Monitoring() {
 
                       {face.confidence != null && (
                         <p>
-                          Similarity score: {(face.confidence * 100).toFixed(1)}
+                          Similarity Score: {(face.confidence * 100).toFixed(1)}
                           %
                         </p>
                       )}
@@ -423,9 +522,8 @@ function Monitoring() {
 
                   {face.box && (
                     <p className="face-box-info">
-                      Detected position: x={face.box[0]}, y=
-                      {face.box[1]}, width={face.box[2]}, height=
-                      {face.box[3]}
+                      Detected position: x={face.box[0]}, y={face.box[1]},
+                      width={face.box[2]}, height={face.box[3]}
                     </p>
                   )}
                 </div>
