@@ -6,7 +6,7 @@ import Monitoring from "./pages/Monitoring";
 import Students from "./pages/Students";
 import EntryLogs from "./pages/EntryLogs";
 import Chatbot from "./components/Chatbot";
-
+import Reports from "./pages/Reports";
 import "./styles/Alerts.css";
 import Navbar from "./components/Navbar";
 import Sidebar from "./components/Sidebar";
@@ -115,7 +115,14 @@ function App() {
             </DashboardLayout>
           }
         />
-
+<Route
+  path="/reports"
+  element={
+    <DashboardLayout>
+      <Reports />
+    </DashboardLayout>
+  }
+/>
        
       </Routes>
     </BrowserRouter>

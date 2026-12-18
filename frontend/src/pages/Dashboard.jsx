@@ -1,5 +1,7 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import "../styles/Dashboard.css";
+
 function Dashboard({
   registeredCount = 0,
   activityLogs = [],
@@ -7,6 +9,69 @@ function Dashboard({
   activeCameras = 1,
   onNavigate,
 }) {
+  const navigate = useNavigate();
+
+  const [stats, setStats] = useState({
+    totalStudents: registeredCount,
+    totalEntries: activityLogs.length,
+    unknownPersons: unknownLogs.length,
+    activeCameras,
+  });
+  const [logs, setLogs] = useState(activityLogs);
+  const [alerts, setAlerts] = useState(unknownLogs);
+
+  const goTo = (target) => {
+    if (typeof onNavigate === "function") {
+      onNavigate(target);
+      return;
+    }
+    const routes = {
+      students: "/students",
+      monitoring: "/monitoring",
+      alerts: "/alerts",
+      logs: "/entry-logs",
+    };
+    navigate(routes[target] || `/${target}`);
+  };
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadDashboardData() {
+      try {
+        const [statsRes, logsRes, alertsRes] = await Promise.all([
+          fetch("http://localhost:5000/stats"),
+          fetch("http://localhost:5000/entry-logs"),
+          fetch("http://localhost:5000/alerts"),
+        ]);
+
+        if (!active) return;
+
+        if (statsRes.ok) {
+          const statsData = await statsRes.json();
+          setStats(statsData);
+        }
+
+        if (logsRes.ok) {
+          const logsData = await logsRes.json();
+          setLogs(Array.isArray(logsData) ? logsData : []);
+        }
+
+        if (alertsRes.ok) {
+          const alertsData = await alertsRes.json();
+          setAlerts(Array.isArray(alertsData) ? alertsData : []);
+        }
+      } catch (err) {
+        console.error("Dashboard API error:", err);
+      }
+    }
+
+    loadDashboardData();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const todayStr = new Date().toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
@@ -19,16 +84,12 @@ function Dashboard({
     hour12: true,
   });
 
-  const authorizedCount = activityLogs.filter(
-    (log) => (log.status || "").toUpperCase() === "AUTHORIZED"
-  ).length;
-
-  const latestUnknown = unknownLogs[0] || null;
-  const recentLogs = activityLogs.slice(0, 6);
+  const latestUnknown = alerts[0] || null;
+  const recentAlerts = alerts.slice(0, 3);
+  const recentLogs = logs.slice(0, 6);
 
   return (
     <div className="dashboard-page">
-      {/* Header Row */}
       <div className="dash-header">
         <div>
           <h1 className="dash-title">Welcome Back, Admin!</h1>
@@ -40,14 +101,11 @@ function Dashboard({
         <div className="dash-header-actions">
           <button
             className="btn-primary-blue"
-            onClick={() => onNavigate && onNavigate("students")}
+            onClick={() => goTo("students")}
           >
             + Register Student
           </button>
-          <button
-            className="btn-outline"
-            onClick={() => window.print()}
-          >
+          <button className="btn-outline" onClick={() => window.print()}>
             Export Logs
           </button>
           <div className="dash-date-pill">
@@ -60,18 +118,17 @@ function Dashboard({
         </div>
       </div>
 
-      {/* 4 Stat Cards */}
       <div className="stats-grid">
         <div className="stat-card accent-blue">
           <div className="stat-icon-box icon-blue">👥</div>
           <div className="stat-body">
             <div className="stat-label">TOTAL REGISTERED</div>
             <div className="stat-value-row">
-              <span className="stat-number">{registeredCount}</span>
+              <span className="stat-number">{stats.totalStudents}</span>
               <span className="stat-unit">Students Registered</span>
             </div>
             <span className="stat-badge badge-blue">PostgreSQL DB Active</span>
-            <div className="stat-meta">{registeredCount} Face Descriptors · Sync: OK</div>
+            <div className="stat-meta">{stats.totalStudents} Face Descriptors · Sync: OK</div>
           </div>
         </div>
 
@@ -80,12 +137,10 @@ function Dashboard({
           <div className="stat-body">
             <div className="stat-label">TODAY'S ENTRIES</div>
             <div className="stat-value-row">
-              <span className="stat-number">{authorizedCount}</span>
-              <span className="stat-unit">Authorized Check-ins</span>
+              <span className="stat-number">{stats.totalEntries}</span>
+              <span className="stat-unit">Entries Recorded</span>
             </div>
-            <span className="stat-badge badge-green">
-              ✓ {authorizedCount} Authorized Today
-            </span>
+            <span className="stat-badge badge-green">✓ Live DB Count</span>
             <div className="stat-meta">Gate 01 · Main Entrance</div>
           </div>
         </div>
@@ -95,14 +150,14 @@ function Dashboard({
           <div className="stat-body">
             <div className="stat-label">UNKNOWN PERSONS</div>
             <div className="stat-value-row">
-              <span className="stat-number">{unknownLogs.length}</span>
+              <span className="stat-number">{stats.unknownPersons}</span>
               <span className="stat-unit">Unregistered Detected</span>
             </div>
             <span className="stat-badge badge-amber">
-              {unknownLogs.length > 0 ? "Needs Verification" : "All Clear"}
+              {stats.unknownPersons > 0 ? "Needs Verification" : "All Clear"}
             </span>
             <div className="stat-meta">
-              {latestUnknown?.location || "Main Entrance · Waiting"}
+              {latestUnknown?.camera_name || "Main Entrance · Waiting"}
             </div>
           </div>
         </div>
@@ -112,18 +167,17 @@ function Dashboard({
           <div className="stat-body">
             <div className="stat-label">ACTIVE CAMERAS</div>
             <div className="stat-value-row">
-              <span className="stat-number">{activeCameras} / 1</span>
+              <span className="stat-number">{stats.activeCameras} / 1</span>
               <span className="stat-unit">Camera Stream Online</span>
             </div>
             <span className="stat-badge badge-sky">
-              {activeCameras > 0 ? "RTSP Live · 1080P" : "Offline"}
+              {stats.activeCameras > 0 ? "RTSP Live · 1080P" : "Offline"}
             </span>
             <div className="stat-meta">Main Entrance (Cam 01)</div>
           </div>
         </div>
       </div>
 
-      {/* Middle Row: Live Camera Preview + Security Alert */}
       <div className="middle-grid">
         <div className="panel-card">
           <div className="panel-header">
@@ -137,7 +191,7 @@ function Dashboard({
               <p>Connect camera feed in <strong>Live Monitoring</strong></p>
               <button
                 className="btn-primary-blue btn-sm"
-                onClick={() => onNavigate && onNavigate("monitoring")}
+                onClick={() => goTo("monitoring")}
               >
                 Open Live Monitoring
               </button>
@@ -152,34 +206,40 @@ function Dashboard({
         <div className="panel-card">
           <div className="panel-header">
             <h3>Security Alert - Unknown Detection</h3>
+            <button className="link-btn" onClick={() => goTo("alerts")}>
+              All Alerts ({alerts.length}) →
+            </button>
           </div>
 
-          {latestUnknown ? (
-            <div className="alert-content">
-              <div className="alert-avatar">!</div>
-              <div className="alert-details">
-                <div className="alert-title">
-                  <span className="dot-red" /> Unknown Face Flagged
+          {recentAlerts.length > 0 ? (
+            <div className="alert-stack">
+              {recentAlerts.map((alert, idx) => (
+                <div className="alert-content" key={alert.id || idx}>
+                  <div className="alert-avatar">!</div>
+                  <div className="alert-details">
+                    <div className="alert-title">
+                      <span className="dot-red" /> Unknown Person Flagged
+                    </div>
+                    <div className="alert-meta">
+                      Camera: {alert.camera_name || "Main Entrance Camera"} · Status:{" "}
+                      {alert.review_status || "pending"}
+                    </div>
+                    <p className="alert-desc">
+                      Confidence: {alert.confidence ?? "N/A"}
+                      {alert.entry_time
+                        ? ` · ${new Date(alert.entry_time).toLocaleTimeString("en-IN")}`
+                        : ""}
+                    </p>
+                  </div>
                 </div>
-                <div className="alert-meta">
-                  Detected: {latestUnknown.time || "Just now"} ·{" "}
-                  {latestUnknown.location || "Cam 01 (Main Entrance)"}
-                  {latestUnknown.similarity != null
-                    ? ` · Cosine Similarity: ${latestUnknown.similarity}`
-                    : ""}
-                </div>
-                <p className="alert-desc">
-                  Face does not match any of the {registeredCount} registered students.
-                </p>
-                <div className="alert-actions">
-                  <button className="btn-outline btn-sm">Dismiss</button>
-                  <button
-                    className="btn-primary-blue btn-sm"
-                    onClick={() => onNavigate && onNavigate("alerts")}
-                  >
-                    Flag Alert / Notify Guard
-                  </button>
-                </div>
+              ))}
+              <div className="alert-actions">
+                <button
+                  className="btn-primary-blue btn-sm"
+                  onClick={() => goTo("alerts")}
+                >
+                  Open Alerts
+                </button>
               </div>
             </div>
           ) : (
@@ -190,16 +250,12 @@ function Dashboard({
         </div>
       </div>
 
-      {/* Bottom Row: Recent Entry Log + System Status */}
       <div className="bottom-grid">
         <div className="panel-card">
           <div className="panel-header">
             <h3>Recent Attendance & Entry Log</h3>
-            <button
-              className="link-btn"
-              onClick={() => onNavigate && onNavigate("logs")}
-            >
-              View All {activityLogs.length} Entry Logs →
+            <button className="link-btn" onClick={() => goTo("logs")}>
+              View All {logs.length} Entry Logs →
             </button>
           </div>
 
@@ -211,31 +267,33 @@ function Dashboard({
                   <th>Roll Number</th>
                   <th>Time</th>
                   <th>Location</th>
-                  <th>Similarity</th>
+                  <th>Confidence</th>
                   <th>Status</th>
                 </tr>
               </thead>
               <tbody>
                 {recentLogs.length > 0 ? (
                   recentLogs.map((log, idx) => {
-                    const isAuth =
-                      (log.status || "").toUpperCase() === "AUTHORIZED";
+                    const isUnknown =
+                      (log.event_type || "").toLowerCase() === "unknown";
                     return (
                       <tr key={log.id || idx}>
                         <td className="fw-600">{log.name || "Unknown Person"}</td>
-                        <td>{log.rollNumber || log.roll || "Unregistered"}</td>
-                        <td>{log.time || "--"}</td>
-                        <td>{log.location || "Main Gate"}</td>
+                        <td>{log.student_id || "Unregistered"}</td>
                         <td>
-                          {log.similarity != null ? `${log.similarity}%` : "--"}
+                          {log.entry_time
+                            ? new Date(log.entry_time).toLocaleTimeString("en-IN")
+                            : "--"}
                         </td>
+                        <td>{log.location || log.camera_name || "Main Gate"}</td>
+                        <td>{log.confidence ?? "--"}</td>
                         <td>
                           <span
                             className={`status-pill ${
-                              isAuth ? "pill-authorized" : "pill-unknown"
+                              isUnknown ? "pill-unknown" : "pill-authorized"
                             }`}
                           >
-                            {isAuth ? "✓ AUTHORIZED" : "⚠ UNKNOWN"}
+                            {isUnknown ? "⚠ UNKNOWN" : "✓ AUTHORIZED"}
                           </span>
                         </td>
                       </tr>
@@ -244,7 +302,7 @@ function Dashboard({
                 ) : (
                   <tr>
                     <td colSpan="6" className="table-empty">
-                      No entry logs recorded yet. Once Live Monitoring detects faces, logs will appear here.
+                      No entry logs recorded yet.
                     </td>
                   </tr>
                 )}
@@ -268,7 +326,7 @@ function Dashboard({
               <span className="dot-green" /> Database: PostgreSQL (Connected)
             </li>
             <li>
-              <span className="dot-blue" /> Registered Students: {registeredCount} Active Records
+              <span className="dot-blue" /> Registered Students: {stats.totalStudents} Active Records
             </li>
             <li>
               <span className="dot-blue" /> Camera Interface: External Feed Ready
